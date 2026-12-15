@@ -635,6 +635,9 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
           <option value="oro">Punto de oro</option>
           <option value="estrella">Star Point ⭐</option>
         </select></div>
+      </div>
+      <div id="match-format-explain" style="background:rgba(46,204,113,0.07);border:1px solid rgba(46,204,113,0.35);border-radius:12px;padding:12px 14px;margin:4px 0 12px;font-size:13px;line-height:1.55;color:var(--text)"></div>
+      <div class="form-row">
         <div class="input-group"><label>Torneo / Liga</label><input id="inp-tournament" type="text" placeholder="Amistoso" maxlength="30"></div>
       </div>
       <div class="input-group"><label>Fecha</label><input id="inp-date" type="date"></div>
@@ -3434,6 +3437,7 @@ let pendingFormatOverride=null;
 function onFormatOverride(field){
   const f=getMatchFormat(),d=formatDefaults(f);
   const sel=document.getElementById(field==='setStart'?'inp-set-start':'inp-game-format');
+  renderMatchFormatExplain();
   if(sel.value===d[field])return;
   pendingFormatOverride=field;
   const name=f.fep||document.getElementById('inp-match-format').selectedOptions[0].text;
@@ -3449,6 +3453,7 @@ function revertFormatOverride(){
   if(pendingFormatOverride==='setStart')document.getElementById('inp-set-start').value=d.setStart;
   if(pendingFormatOverride==='points')document.getElementById('inp-game-format').value=d.points;
   keepFormatOverride();
+  renderMatchFormatExplain();
 }
 // Un único selector define todo el formato del partido.
 // bestOf: 1 o 3 sets · setGames: 6 (normal) o 4 (Mini Set) · superTie: el 3er set es súper tie-break a 10
@@ -3477,7 +3482,30 @@ function describeMatchFormat(f){
 }
 function renderMatchFormatHint(){
   const f=getMatchFormat();
-  document.getElementById('match-format-hint').textContent=describeMatchFormat(f)+' · por defecto: '+POINTS_LABELS[formatDefaults(f).points].toLowerCase();
+  document.getElementById('match-format-hint').textContent=describeMatchFormat(f);
+  renderMatchFormatExplain();
+}
+// Explicación en lenguaje llano de cómo se juega el partido con las opciones elegidas
+function renderMatchFormatExplain(){
+  const el=document.getElementById('match-format-explain');if(!el)return;
+  const f=getMatchFormat();
+  const G=f.setGames,start=parseInt(document.getElementById('inp-set-start').value,10)||0;
+  const pts=document.getElementById('inp-game-format').value;
+  const setName=G===4?'Mini Set':'set';
+  const lines=[];
+  // Sets
+  if(f.bestOf===1)lines.push(`🎾 <b>Un solo ${setName}</b>: quien lo gana, gana el partido.`);
+  else if(f.superTie)lines.push(`🎾 <b>2 ${setName}s</b>. Si cada pareja gana uno, el partido se decide con un <b>súper tie-break a 10 puntos</b> (con 2 de diferencia).`);
+  else lines.push(`🎾 <b>Al mejor de 3 ${setName}s</b>: gana quien se lleve 2.`);
+  // Juegos por set
+  lines.push(`📊 Cada ${setName} se gana llegando a <b>${G} juegos</b> con 2 de diferencia${G===6?' (6-4, 7-5)':' (4-2, 5-3)'}. Si llegan a <b>${G}-${G}</b>, se juega un <b>tie-break a 7 puntos</b>.`);
+  // Marcador inicial
+  lines.push(start>0?`⏩ Cada ${setName} empieza en <b>${start}-${start}</b> (no en 0-0).`:`▶️ Cada ${setName} empieza en <b>0-0</b>.`);
+  // Puntos en juego
+  if(pts==='oro')lines.push('⚡ <b>Punto de oro</b>: en 40-40 se juega un único punto decisivo. Quien lo gana se lleva el juego (la pareja que resta elige el lado).');
+  else if(pts==='estrella')lines.push('⭐ <b>Star Point</b>: en 40-40 se juega con ventaja dos veces; si se vuelve a iguales por tercera vez, un punto decisivo gana el juego.');
+  else lines.push('🔁 <b>Con ventaja</b>: en 40-40 hay que ganar 2 puntos seguidos para llevarse el juego.');
+  el.innerHTML=`<div style="font-weight:600;margin-bottom:6px">📋 Cómo se juega este partido${f.fep?` · <span style="color:#2ecc71">FEP ${esc(f.fep)}</span>`:''}</div>`+lines.map(l=>`<div style="margin-top:4px">${l}</div>`).join('');
 }
 function startMatch(){
   const myName=document.getElementById('inp-my-name').value.trim()||(app.playerName||'Mi equipo');
