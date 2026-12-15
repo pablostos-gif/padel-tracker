@@ -635,6 +635,11 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
           <option value="oro">Punto de oro</option>
           <option value="estrella">Star Point ⭐</option>
         </select></div>
+        <div class="input-group" id="decider-wrap"><label>Si quedan 1-1 en sets</label><select id="inp-decider" onchange="onFormatOverride('decider')">
+          <option value="set">3er set completo</option>
+          <option value="stb10">Súper tie-break a 10</option>
+          <option value="tb7">Tie-break a 7</option>
+        </select></div>
       </div>
       <div id="match-format-explain" style="background:rgba(46,204,113,0.07);border:1px solid rgba(46,204,113,0.35);border-radius:12px;padding:12px 14px;margin:4px 0 12px;font-size:13px;line-height:1.55;color:var(--text)"></div>
       <div class="form-row">
@@ -3426,32 +3431,35 @@ function goToSetup(){
 // Valores por defecto que acompañan a cada formato (marcador inicial y puntos en juego).
 // En los formatos oficiales FEP se juega con punto de oro; en los generales, con ventaja.
 const POINTS_LABELS={ventaja:'Con ventaja',oro:'Punto de oro',estrella:'Star Point'};
-function formatDefaults(f){return{setStart:'0',points:f.fep?'oro':'ventaja'};}
+const DECIDER_LABELS={set:'3er set completo',stb10:'súper tie-break a 10',tb7:'tie-break a 7'};
+const FORMAT_FIELD_IDS={setStart:'inp-set-start',points:'inp-game-format',decider:'inp-decider'};
+function formatDefaults(f){return{setStart:'0',points:f.fep?'oro':'ventaja',decider:f.superTie?'stb10':'set'};}
 function onMatchFormatChange(){
-  const d=formatDefaults(getMatchFormat());
-  document.getElementById('inp-set-start').value=d.setStart;
-  document.getElementById('inp-game-format').value=d.points;
+  const f=getMatchFormat(),d=formatDefaults(f);
+  Object.keys(FORMAT_FIELD_IDS).forEach(k=>document.getElementById(FORMAT_FIELD_IDS[k]).value=d[k]);
+  document.getElementById('decider-wrap').style.display=f.bestOf===3?'':'none';
   renderMatchFormatHint();
 }
 let pendingFormatOverride=null;
 function onFormatOverride(field){
   const f=getMatchFormat(),d=formatDefaults(f);
-  const sel=document.getElementById(field==='setStart'?'inp-set-start':'inp-game-format');
+  const sel=document.getElementById(FORMAT_FIELD_IDS[field]);
   renderMatchFormatExplain();
   if(sel.value===d[field])return;
   pendingFormatOverride=field;
   const name=f.fep||document.getElementById('inp-match-format').selectedOptions[0].text;
   const txt=field==='setStart'
     ?`El formato <b>${esc(name)}</b> empieza cada set en <b>0-0</b>. Has elegido empezar en <b>${sel.value}-${sel.value}</b>.`
-    :`El formato <b>${esc(name)}</b> se juega con <b>${POINTS_LABELS[d.points]}</b>. Has elegido <b>${POINTS_LABELS[sel.value]}</b>.`;
+    :field==='points'
+    ?`El formato <b>${esc(name)}</b> se juega con <b>${POINTS_LABELS[d.points]}</b>. Has elegido <b>${POINTS_LABELS[sel.value]}</b>.`
+    :`En el formato <b>${esc(name)}</b>, si quedan 1-1 en sets se juega <b>${DECIDER_LABELS[d.decider]}</b>. Has elegido <b>${DECIDER_LABELS[sel.value]}</b>.`;
   document.getElementById('format-change-text').innerHTML=txt+'<br>¿Quieres mantener el cambio?';
   document.getElementById('format-change-overlay').classList.remove('hidden');
 }
 function keepFormatOverride(){pendingFormatOverride=null;document.getElementById('format-change-overlay').classList.add('hidden');}
 function revertFormatOverride(){
   const d=formatDefaults(getMatchFormat());
-  if(pendingFormatOverride==='setStart')document.getElementById('inp-set-start').value=d.setStart;
-  if(pendingFormatOverride==='points')document.getElementById('inp-game-format').value=d.points;
+  if(pendingFormatOverride)document.getElementById(FORMAT_FIELD_IDS[pendingFormatOverride]).value=d[pendingFormatOverride];
   keepFormatOverride();
   renderMatchFormatExplain();
 }
@@ -3491,12 +3499,14 @@ function renderMatchFormatExplain(){
   const f=getMatchFormat();
   const G=f.setGames,start=parseInt(document.getElementById('inp-set-start').value,10)||0;
   const pts=document.getElementById('inp-game-format').value;
+  const decider=document.getElementById('inp-decider').value;
   const setName=G===4?'Mini Set':'set';
   const lines=[];
   // Sets
   if(f.bestOf===1)lines.push(`🎾 <b>Un solo ${setName}</b>: quien lo gana, gana el partido.`);
-  else if(f.superTie)lines.push(`🎾 <b>2 ${setName}s</b>. Si cada pareja gana uno, el partido se decide con un <b>súper tie-break a 10 puntos</b> (con 2 de diferencia).`);
-  else lines.push(`🎾 <b>Al mejor de 3 ${setName}s</b>: gana quien se lleve 2.`);
+  else if(decider==='stb10')lines.push(`🎾 <b>2 ${setName}s</b>. Si cada pareja gana uno, el partido se decide con un <b>súper tie-break a 10 puntos</b> (con 2 de diferencia).`);
+  else if(decider==='tb7')lines.push(`🎾 <b>2 ${setName}s</b>. Si cada pareja gana uno, el partido se decide con un <b>tie-break a 7 puntos</b> (con 2 de diferencia).`);
+  else lines.push(`🎾 <b>Al mejor de 3 ${setName}s</b>: gana quien se lleve 2. Si quedan 1-1, se juega un <b>3er ${setName} completo</b>.`);
   // Juegos por set
   lines.push(`📊 Cada ${setName} se gana llegando a <b>${G} juegos</b> con 2 de diferencia${G===6?' (6-4, 7-5)':' (4-2, 5-3)'}. Si llegan a <b>${G}-${G}</b>, se juega un <b>tie-break a 7 puntos</b>.`);
   // Marcador inicial
@@ -3520,7 +3530,9 @@ function startMatch(){
   const tournament=document.getElementById('inp-tournament').value.trim();
   const date=document.getElementById('inp-date').value||new Date().toISOString().split('T')[0];
   const setStartGames=parseInt(document.getElementById('inp-set-start').value,10)||0;
-  const decidingSuperTie=mf.bestOf===3&&mf.superTie;
+  const decider=document.getElementById('inp-decider').value;
+  const decidingSuperTie=mf.bestOf===3&&decider!=='set'; // el 3er set se juega como desempate a puntos
+  const decidingTieMax=decider==='tb7'?7:10;
   const setGames=mf.setGames;
   const fepFormat=mf.fep||'';
 
@@ -3528,7 +3540,7 @@ function startMatch(){
   const startGame={my:setStartGames,ri:setStartGames};
 
   const startTime=new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
-  app.match={myName,myPartner,rival1,rival2,bestOf,tournament,date,format,puntoDeOro,starPoint,setStartGames,setGames,fepFormat,decidingSuperTie,matchTieSet:false,serving:null,servingPlayer:null,lastServerMy:null,lastServerRi:null,tiebreakMax:0,sets:[],currentSet:startGame,currentGame:{my:0,ri:0},tiebreak:false,winner:null,notes:'',shots:emptyShots(),startTime,endTime:null,startTs:Date.now(),endTs:null,currentGamePoints:[],currentSetGames:[],currentGameStartTs:Date.now(),photos:[]};
+  app.match={myName,myPartner,rival1,rival2,bestOf,tournament,date,format,puntoDeOro,starPoint,setStartGames,setGames,fepFormat,decidingSuperTie,decidingTieMax,matchTieSet:false,serving:null,servingPlayer:null,lastServerMy:null,lastServerRi:null,tiebreakMax:0,sets:[],currentSet:startGame,currentGame:{my:0,ri:0},tiebreak:false,winner:null,notes:'',shots:emptyShots(),startTime,endTime:null,startTs:Date.now(),endTs:null,currentGamePoints:[],currentSetGames:[],currentGameStartTs:Date.now(),photos:[]};
   stateStack=[];showScreen('match');renderMatch();showServeOverlay();
 }
 function emptyShots(){
@@ -3625,7 +3637,7 @@ function startNextSet(m){
     m.currentSet={my:0,ri:0};
     m.matchTieSet=true;
     m.tiebreak=true;
-    m.tiebreakMax=10;
+    m.tiebreakMax=m.decidingTieMax||10; // súper tie-break a 10 o tie-break a 7
   }else{
     m.currentSet={my:m.setStartGames||0,ri:m.setStartGames||0};
     m.matchTieSet=false;
@@ -3681,7 +3693,7 @@ function renderMatch(){
   if(m.sets.length<m.bestOf){const c=document.createElement('div');c.className='set-chip current';c.innerHTML=`<span class="my">${m.currentSet.my}</span>–<span class="ri">${m.currentSet.ri}</span>`;sc.appendChild(c);}
   document.getElementById('tb-badge').style.display=(m.tiebreak&&!m.matchTieSet)?'inline-block':'none';
   document.getElementById('gmy').textContent=m.currentSet.my;document.getElementById('gri').textContent=m.currentSet.ri;
-  document.getElementById('game-label').textContent=m.matchTieSet?'Súper Tie-break (set decisivo)':m.tiebreak?'Tiebreak':`Set ${m.sets.length+1} · juegos`;
+  document.getElementById('game-label').textContent=m.matchTieSet?(m.tiebreakMax===7?'Tie-break a 7 (set decisivo)':'Súper Tie-break (set decisivo)'):m.tiebreak?'Tiebreak':`Set ${m.sets.length+1} · juegos`;
   const pts=getPoints(m.currentGame,m.tiebreak);
   document.getElementById('pt-my').textContent=pts.my;document.getElementById('pt-ri').textContent=pts.ri;
   const zm=document.getElementById('zone-my'),zr=document.getElementById('zone-ri');
