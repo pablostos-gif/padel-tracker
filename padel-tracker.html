@@ -603,7 +603,7 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
     </div>
     <div class="form-section">
       <div class="section-label">Opciones</div>
-      <div class="input-group" style="margin-bottom:10px"><label>Formato del partido</label><select id="inp-match-format" onchange="renderMatchFormatHint()">
+      <div class="input-group" style="margin-bottom:10px"><label>Formato del partido</label><select id="inp-match-format" onchange="onMatchFormatChange()">
         <optgroup label="Formatos generales">
           <option value="std-3">Mejor de 3 sets</option>
           <option value="std-2stb">2 sets + súper tie-break</option>
@@ -624,13 +624,13 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
         </optgroup>
       </select><div id="match-format-hint" style="font-size:12px;color:var(--muted,#8a94a6);margin-top:6px"></div></div>
       <div class="form-row">
-        <div class="input-group"><label>Marcador inicial de cada set</label><select id="inp-set-start">
+        <div class="input-group"><label>Marcador inicial de cada set</label><select id="inp-set-start" onchange="onFormatOverride('setStart')">
           <option value="0">0-0 (normal)</option>
           <option value="1">1-1</option>
           <option value="2">2-2</option>
           <option value="3">3-3</option>
         </select></div>
-        <div class="input-group"><label>Puntos en juego</label><select id="inp-game-format">
+        <div class="input-group"><label>Puntos en juego</label><select id="inp-game-format" onchange="onFormatOverride('points')">
           <option value="ventaja">Con ventaja</option>
           <option value="oro">Punto de oro</option>
           <option value="estrella">Star Point ⭐</option>
@@ -1620,6 +1620,16 @@ body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(
     <p style="font-size:13px;color:var(--muted);margin-bottom:18px">Elige el jugador que tiene el saque</p>
     <div id="serve-player-buttons" style="display:flex;flex-direction:column;gap:10px"></div>
     <button class="btn btn-ghost" onclick="setServingPlayer(null)" style="font-size:12px;opacity:0.6;margin-top:10px">No sé / saltar</button>
+  </div>
+</div>
+<div id="format-change-overlay" class="confirm-overlay hidden">
+  <div class="confirm-box">
+    <h3>⚠️ Cambio respecto al formato</h3>
+    <p id="format-change-text"></p>
+    <div class="confirm-btns">
+      <button class="btn btn-ghost" onclick="revertFormatOverride()">Volver al del formato</button>
+      <button class="btn btn-primary" onclick="keepFormatOverride()">Mantener cambio</button>
+    </div>
   </div>
 </div>
 <div id="confirm-overlay" class="confirm-overlay hidden">
@@ -3407,8 +3417,38 @@ function goToSetup(){
   document.getElementById('inp-date').value=new Date().toISOString().split('T')[0];
   if(app.playerName)document.getElementById('inp-my-name').value=app.playerName;
   document.getElementById('inp-match-format').value='std-3';
-  renderMatchFormatHint();
+  onMatchFormatChange();
   showScreen('setup');
+}
+// Valores por defecto que acompañan a cada formato (marcador inicial y puntos en juego).
+// En los formatos oficiales FEP se juega con punto de oro; en los generales, con ventaja.
+const POINTS_LABELS={ventaja:'Con ventaja',oro:'Punto de oro',estrella:'Star Point'};
+function formatDefaults(f){return{setStart:'0',points:f.fep?'oro':'ventaja'};}
+function onMatchFormatChange(){
+  const d=formatDefaults(getMatchFormat());
+  document.getElementById('inp-set-start').value=d.setStart;
+  document.getElementById('inp-game-format').value=d.points;
+  renderMatchFormatHint();
+}
+let pendingFormatOverride=null;
+function onFormatOverride(field){
+  const f=getMatchFormat(),d=formatDefaults(f);
+  const sel=document.getElementById(field==='setStart'?'inp-set-start':'inp-game-format');
+  if(sel.value===d[field])return;
+  pendingFormatOverride=field;
+  const name=f.fep||document.getElementById('inp-match-format').selectedOptions[0].text;
+  const txt=field==='setStart'
+    ?`El formato <b>${esc(name)}</b> empieza cada set en <b>0-0</b>. Has elegido empezar en <b>${sel.value}-${sel.value}</b>.`
+    :`El formato <b>${esc(name)}</b> se juega con <b>${POINTS_LABELS[d.points]}</b>. Has elegido <b>${POINTS_LABELS[sel.value]}</b>.`;
+  document.getElementById('format-change-text').innerHTML=txt+'<br>¿Quieres mantener el cambio?';
+  document.getElementById('format-change-overlay').classList.remove('hidden');
+}
+function keepFormatOverride(){pendingFormatOverride=null;document.getElementById('format-change-overlay').classList.add('hidden');}
+function revertFormatOverride(){
+  const d=formatDefaults(getMatchFormat());
+  if(pendingFormatOverride==='setStart')document.getElementById('inp-set-start').value=d.setStart;
+  if(pendingFormatOverride==='points')document.getElementById('inp-game-format').value=d.points;
+  keepFormatOverride();
 }
 // Un único selector define todo el formato del partido.
 // bestOf: 1 o 3 sets · setGames: 6 (normal) o 4 (Mini Set) · superTie: el 3er set es súper tie-break a 10
@@ -3435,7 +3475,10 @@ function describeMatchFormat(f){
   if(f.bestOf===1)return f.setGames===4?'Un Mini Set a 4 juegos (tie-break en 4-4)':'Un set a 6 juegos (tie-break en 6-6)';
   return f.superTie?`${set} · si hay 1-1, súper tie-break a 10`:`${set} · al mejor de 3`;
 }
-function renderMatchFormatHint(){document.getElementById('match-format-hint').textContent=describeMatchFormat(getMatchFormat());}
+function renderMatchFormatHint(){
+  const f=getMatchFormat();
+  document.getElementById('match-format-hint').textContent=describeMatchFormat(f)+' · por defecto: '+POINTS_LABELS[formatDefaults(f).points].toLowerCase();
+}
 function startMatch(){
   const myName=document.getElementById('inp-my-name').value.trim()||(app.playerName||'Mi equipo');
   const myPartner=document.getElementById('inp-partner').value.trim();
